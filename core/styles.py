@@ -99,6 +99,12 @@ div[role="tablist"] button[aria-selected="true"] {
     font-size: 2.05rem;
     letter-spacing: 0.2px;
 }
+/* Streamlit wraps button and hero text in its own elements, which the ink colour above would darken. */
+.stButton > button *,
+.stDownloadButton > button *,
+.hero p {
+    color: #f5f8ff !important;
+}
 .hero p {
     margin: 0;
     font-size: 1rem;
