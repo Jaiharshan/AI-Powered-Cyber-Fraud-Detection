@@ -16,7 +16,7 @@ def create_incident(result, source, threshold):
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     normalized = result["normalized_value"].strip().lower()
-    fingerprint = hashlib.sha1(normalized.encode("utf-8")).hexdigest()[:12]
+    fingerprint = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:12]
 
     return {
         "incident_id": f"INC-{now.replace('-', '').replace(':', '').replace(' ', '-')}-{fingerprint[:4]}",

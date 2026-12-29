@@ -88,12 +88,20 @@ def normalize_url(url):
     return cleaned
 
 
+def _parse_url(url):
+    """urlparse that returns None for malformed input such as "http://[a.b"."""
+    try:
+        return urlparse(url)
+    except ValueError:
+        return None
+
+
 def is_url(text):
     if not text or " " in text.strip():
         return False
     candidate = normalize_url(text)
-    parsed = urlparse(candidate)
-    return bool(parsed.netloc and "." in parsed.netloc)
+    parsed = _parse_url(candidate)
+    return bool(parsed and parsed.netloc and "." in parsed.netloc)
 
 
 def _dedupe_in_order(items):
@@ -112,11 +120,16 @@ def extract_url_features(url):
 
 def assess_url(url):
     normalized = normalize_url(url)
-    parsed = urlparse(normalized)
-    host = (parsed.hostname or "").lower()
-    full_url_lower = normalized.lower()
     signals = []
     score = 0
+    parsed = _parse_url(normalized)
+    if parsed is None:
+        score += 20
+        signals.append("URL is malformed")
+        # Brackets are what urlparse rejects; without them the rest can still be scored.
+        parsed = _parse_url(re.sub(r"[\[\]]", "", normalized)) or urlparse("")
+    host = (parsed.hostname or "").lower()
+    full_url_lower = normalized.lower()
 
     if parsed.scheme != "https":
         score += 12
@@ -232,7 +245,9 @@ def score_text_signals(text):
         score += 8
         signals.append("Contains embedded URL")
         for candidate in url_candidates:
-            parsed = urlparse(candidate)
+            parsed = _parse_url(candidate)
+            if parsed is None:
+                continue
             domain = (parsed.hostname or "").lower()
             if domain in SHORTENER_DOMAINS:
                 score += 8

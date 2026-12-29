@@ -81,11 +81,22 @@ def parse_uploaded_file(uploaded_file):
     return None
 
 
+def to_safe_csv(frame):
+    """CSV bytes in which scanned text cannot run as a spreadsheet formula."""
+
+    def escape(value):
+        if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")):
+            return "'" + value
+        return value
+
+    return frame.map(escape).rename(columns=escape).to_csv(index=False).encode("utf-8")
+
+
 def pick_text_columns(frame):
     return [
         column
         for column in frame.columns
-        if str(frame[column].dtype) == "object" or str(frame[column].dtype).startswith("string")
+        if pd.api.types.is_object_dtype(frame[column]) or pd.api.types.is_string_dtype(frame[column])
     ]
 
 

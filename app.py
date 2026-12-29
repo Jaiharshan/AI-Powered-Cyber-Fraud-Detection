@@ -9,6 +9,7 @@ from core.analysis import (
     parse_uploaded_file,
     pick_text_columns,
     run_batch_scan,
+    to_safe_csv,
 )
 from core.config import ACTION_BY_RISK, MAX_HISTORY_ROWS, RISK_THEME
 from core.incidents import create_incident, queue_to_frame, resolve_incidents, upsert_incident
@@ -94,10 +95,10 @@ with st.sidebar:
 
     alert_threshold = st.slider("Auto Escalation Threshold", min_value=45, max_value=85, value=60, step=5)
 
-    if st.button("Clear Session History", use_container_width=True):
+    if st.button("Clear Session History", width="stretch"):
         st.session_state.scan_history = []
 
-    if st.button("Clear Incident Queue", use_container_width=True):
+    if st.button("Clear Incident Queue", width="stretch"):
         st.session_state.incident_queue = []
 
 scan_tab, batch_tab, ops_tab = st.tabs(["Live Scanner", "Batch Scanner", "Ops Center"])
@@ -110,7 +111,7 @@ with scan_tab:
         placeholder="Paste a suspicious message or URL to analyze...",
     )
 
-    if st.button("Run Fraud Scan", use_container_width=True, type="primary"):
+    if st.button("Run Fraud Scan", width="stretch", type="primary"):
         if not user_input.strip():
             st.warning("Enter text to scan.")
         else:
@@ -131,9 +132,15 @@ with scan_tab:
 with batch_tab:
     uploaded = st.file_uploader("Upload CSV or TXT", type=["csv", "txt"])
     if uploaded:
-        source_frame = parse_uploaded_file(uploaded)
+        read_failed = False
+        try:
+            source_frame = parse_uploaded_file(uploaded)
+        except ValueError:  # covers empty, badly formed and non-UTF-8 files
+            source_frame, read_failed = None, True
 
-        if source_frame is None:
+        if read_failed:
+            st.error("This file could not be read. Check that it is a valid UTF-8 CSV.")
+        elif source_frame is None:
             st.error("Unsupported file type. Use CSV or TXT.")
         else:
             text_columns = pick_text_columns(source_frame)
@@ -142,7 +149,7 @@ with batch_tab:
             else:
                 selected_column = st.selectbox("Choose column to scan", options=text_columns)
 
-                if st.button("Analyze Batch", use_container_width=True, type="primary"):
+                if st.button("Analyze Batch", width="stretch", type="primary"):
                     with st.spinner("Analyzing uploaded rows..."):
                         batch_results = run_batch_scan(source_frame, selected_column, model, vectorizer)
 
@@ -158,13 +165,13 @@ with batch_tab:
                         metric3.metric("Auto Escalated", str(escalated_count))
                         metric4.metric("Average Risk", f"{batch_results['risk_score'].mean():.1f}%")
 
-                        st.dataframe(batch_results, use_container_width=True)
+                        st.dataframe(batch_results, width="stretch")
                         st.download_button(
                             "Download Results CSV",
-                            data=batch_results.to_csv(index=False).encode("utf-8"),
+                            data=to_safe_csv(batch_results),
                             file_name="fraud_scan_results.csv",
                             mime="text/csv",
-                            use_container_width=True,
+                            width="stretch",
                         )
 
                         for row in batch_results.itertuples(index=False):
@@ -201,7 +208,7 @@ with ops_tab:
 
         open_ids = queue_frame.loc[queue_frame["status"] == "Open", "incident_id"].tolist()
         selected_to_resolve = st.multiselect("Mark incidents as resolved", options=open_ids)
-        if st.button("Resolve Selected", use_container_width=True):
+        if st.button("Resolve Selected", width="stretch"):
             resolved_now = resolve_incidents(st.session_state.incident_queue, selected_to_resolve)
             if resolved_now:
                 st.success(f"Resolved {resolved_now} incident(s).")
@@ -209,22 +216,22 @@ with ops_tab:
             else:
                 st.info("No incident was updated.")
 
-        st.dataframe(queue_frame, use_container_width=True)
+        st.dataframe(queue_frame, width="stretch")
 
         left_download, right_download = st.columns(2)
         left_download.download_button(
             "Download Queue CSV",
-            data=queue_frame.to_csv(index=False).encode("utf-8"),
+            data=to_safe_csv(queue_frame),
             file_name="incident_queue.csv",
             mime="text/csv",
-            use_container_width=True,
+            width="stretch",
         )
         right_download.download_button(
             "Download Queue JSON",
             data=json.dumps(st.session_state.incident_queue, indent=2),
             file_name="incident_queue.json",
             mime="application/json",
-            use_container_width=True,
+            width="stretch",
         )
 
     st.subheader("Model Performance")
@@ -238,7 +245,7 @@ with ops_tab:
                 {"Metric": "ROC-AUC", "Value": training_metrics.get("roc_auc", 0)},
             ]
         )
-        st.dataframe(metrics_frame, use_container_width=True)
+        st.dataframe(metrics_frame, width="stretch")
     else:
         st.info("Training metrics file not found. Run train_model.py to generate metrics.")
 
@@ -252,9 +259,9 @@ with ops_tab:
         left, right = st.columns(2)
         left.dataframe(
             history_frame[["timestamp", "input_type", "risk_score", "risk_band", "verdict", "preview"]],
-            use_container_width=True,
+            width="stretch",
         )
-        right.dataframe(distribution, use_container_width=True)
+        right.dataframe(distribution, width="stretch")
 
         chart_frame = history_frame[["timestamp", "risk_score"]].copy()
         chart_frame["timestamp"] = pd.to_datetime(chart_frame["timestamp"])
